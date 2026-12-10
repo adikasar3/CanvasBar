@@ -1,43 +1,30 @@
 # CanvasBar
 
-A macOS menu bar app that pulls in your Canvas LMS assignments from your calendar feed and keeps them a click away.
-
-## Features
-
-- Fetches assignments from your Canvas .ics calendar feed
-- Check off assignments with persistent checkboxes
-- Add notes to individual assignments
-- Auto-refreshes in the background
-- Launch at login toggle
-- Sits in your menu bar and stays out of the way
-
-## Requirements
-
-- macOS 13 (Ventura) or later
-- A Canvas LMS account with calendar feed access
-
-## Installation
-
-Download the latest `.zip` from the [Releases](https://github.com/adikasar3/CanvasBar/releases) page, extract it, and drag CanvasBar into your Applications folder.
-
-If you want to build it yourself, clone the repo and open `CanvasBar.xcodeproj` in Xcode.
+A macOS menu bar app that shows your Canvas assignments due today, with a quick notes list.
+Requires macOS 14 Sonoma or later.
 
 ## Setup
 
-1. Launch CanvasBar — it will appear in your menu bar
-2. Grab your Canvas ICS feed URL — in Canvas, go to Calendar and look for "Calendar Feed" in the bottom left, then copy the link
-3. Paste the URL into CanvasBar when prompted
+1. In Canvas, open **Calendar** and click **Calendar Feed** in the right sidebar. Copy the link.
+2. Click the school logo in the menu bar, open Settings (⌘,), paste the link, and click **Connect**.
 
-## Usage
+Pick your school's logo for the menu bar in Settings → Menu Bar Icon (Washington, Stanford,
+Berkeley, UCLA, Michigan, Harvard, MIT, Yale), in color or monochrome.
 
-Click the menu bar icon to see your assignments. Check things off as you finish them, add notes if needed, and toggle launch-at-login from the bottom of the popover.
+Notes and check marks are saved to
+`~/Library/Containers/com.adikasar.CanvasBar/Data/Library/Application Support/CanvasBar/CanvasBar.json`
+(Settings → Show in Finder).
 
-## Tech Stack
+## Building
 
-- SwiftUI
-- Custom ICS parser with line unfolding and date handling
-- UserDefaults for persistent state
+- **Develop:** open `CanvasBar.xcodeproj` in Xcode and press ⌘R.
+- **Add a school logo:** put a transparent PNG at `scripts/logo-sources/<id>.png`, add a line for it in
+  `scripts/make_logos.sh`, run that script, then add a matching case to `SchoolLogo.swift`.
+- **Package for sharing:** `./scripts/package.sh` writes `build/dist/CanvasBar.dmg` and `CanvasBar.zip`.
 
-## Author
+## Installing a shared copy
 
-Adi Kasar — [github.com/adikasar3](https://github.com/adikasar3)
+The app isn't notarized by Apple, so macOS blocks it the first time:
+
+1. Drag **CanvasBar** into **Applications** and open it. macOS says it can't verify the app. Click **Done**.
+2. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to CanvasBar.
