@@ -1,74 +1,115 @@
-import SwiftUI
 import ServiceManagement
+import SwiftUI
 
 struct SettingsView: View {
-    @EnvironmentObject var store: AssignmentStore
-    @AppStorage("canvasURL") private var canvasURL = ""
+    @Environment(CanvasStore.self) private var store
+    @AppStorage("monochromeMenuBarIcon") private var monochromeIcon = false
+    @AppStorage("menuBarLogo") private var logo: SchoolLogo = .washington
 
-    @State private var statusMessage = ""
-    @State private var isTesting = false
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var draftURL = ""
+    @State private var loginStatus = SMAppService.mainApp.status
+    @State private var loginError: String?
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Canvas Settings")
-                .font(.title3)
-                .fontWeight(.semibold)
-
-            Text("Calendar Feed URL")
-                .font(.caption)
-                .foregroundColor(.secondary)
-
-            TextField("Paste Canvas .ics link", text: $canvasURL)
-                .textFieldStyle(.roundedBorder)
-
-            Button(isTesting ? "Testing..." : "Test Feed") {
-                Task {
-                    await testFeed()
-                }
-            }
-            .disabled(isTesting)
-
-            if !statusMessage.isEmpty {
-                Text(statusMessage)
-                    .font(.caption)
-                    .foregroundColor(statusMessage.hasPrefix("Success") ? .green : .red)
-            }
-
-            Text("Find this in Canvas under Calendar, then Calendar Feed.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-
-            Divider()
-
-            Toggle("Launch at startup", isOn: $launchAtLogin)
-                .onChange(of: launchAtLogin) { _, newValue in
-                    setLaunchAtLogin(newValue)
-                }
-
-            Spacer()
-        }
-        .padding()
-        .frame(width: 440, height: 260)
+    private var draftIsSaved: Bool {
+        draftURL.trimmingCharacters(in: .whitespacesAndNewlines) == store.canvasURL
     }
 
-    private func testFeed() async {
-        isTesting = true
-        statusMessage = ""
+    var body: some View {
+        @Bindable var store = store
 
-        do {
-            let text = try await CalendarFetcher.fetchCalendar(urlString: canvasURL)
-            let assignments = ICSParser.parse(text)
-            statusMessage = "Success. Found \(assignments.count) calendar items."
-            await store.refreshAssignments(from: canvasURL)
-        } catch {
-            statusMessage = "Error. Check your Canvas URL."
+        Form {
+            Section {
+                TextField("Feed link", text: $draftURL, prompt: Text("Paste link from Canvas"))
+                    .onSubmit(connect)
+                HStack {
+                    connectionStatus
+                    Spacer()
+                    Button("Connect", action: connect)
+                        .disabled(draftURL.trimmingCharacters(in: .whitespaces).isEmpty
+                                  || (draftIsSaved && store.isLoading))
+                }
+                Toggle("Include calendar events", isOn: $store.includeCalendarEvents)
+            } header: {
+                Text("Canvas Calendar")
+            } footer: {
+                Text("In Canvas, open **Calendar** and click **Calendar Feed** at the bottom of the right sidebar, then copy the link. Keep it private: anyone with the link can see your calendar.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Section("Menu Bar Icon") {
+                SchoolLogoPicker(selection: $logo, monochrome: monochromeIcon)
+                Toggle("Monochrome", isOn: $monochromeIcon)
+            }
+
+            Section("General") {
+                Toggle("Open at login", isOn: Binding(
+                    get: { loginStatus == .enabled || loginStatus == .requiresApproval },
+                    set: setLaunchAtLogin
+                ))
+                if loginStatus == .requiresApproval {
+                    LabeledContent("Allow CanvasBar in System Settings") {
+                        Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                    .font(.callout)
+                }
+                if let loginError {
+                    Text(loginError).font(.callout).foregroundStyle(.red)
+                }
+            }
+
+            Section("Data") {
+                LabeledContent("Notes and check marks") {
+                    Button("Show in Finder") { store.revealDataFile() }
+                }
+            }
         }
+        .formStyle(.grouped)
+        .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear {
+            draftURL = store.canvasURL
+            loginStatus = SMAppService.mainApp.status
+        }
+        .background(WindowObserver(
+            onAttach: { window in
+                NSApp.activate()
+                window.makeKeyAndOrderFront(nil)
+            },
+            onClose: { SettingsWindow.didClose() }
+        ))
+    }
 
-        isTesting = false
+    @ViewBuilder
+    private var connectionStatus: some View {
+        if !store.hasFeedURL || !draftIsSaved {
+            Text(store.hasFeedURL ? "Press Connect to use the new link." : "Not connected")
+                .foregroundStyle(.secondary)
+        } else if store.isLoading {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Connecting…").foregroundStyle(.secondary)
+            }
+        } else if let error = store.errorMessage {
+            Label(error, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+        } else if let count = store.feedItemCount {
+            Label("Connected. Found \(count) calendar items.", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        } else if store.lastUpdated != nil {
+            Label("Connected", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        }
+    }
+
+    private func connect() {
+        store.setCanvasURL(draftURL)
+        draftURL = store.canvasURL
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
+        loginError = nil
         do {
             if enabled {
                 try SMAppService.mainApp.register()
@@ -76,12 +117,12 @@ struct SettingsView: View {
                 try SMAppService.mainApp.unregister()
             }
         } catch {
-            launchAtLogin = SMAppService.mainApp.status == .enabled
+            loginError = "Couldn’t change this: \(error.localizedDescription)"
         }
+        loginStatus = SMAppService.mainApp.status
     }
 }
 
 #Preview {
-    SettingsView()
-        .environmentObject(AssignmentStore())
+    SettingsView().environment(CanvasStore.preview())
 }

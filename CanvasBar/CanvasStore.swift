@@ -1,0 +1,354 @@
+import AppKit
+import Observation
+import SwiftUI
+
+@Observable
+final class CanvasStore {
+    /// How long a checked-off note stays visible before it's removed.
+    static let checkedNoteLifetime: Duration = .seconds(30)
+    private static let refreshInterval: TimeInterval = 15 * 60
+    private static let retryInterval: TimeInterval = 5 * 60
+    private static let cacheDays = 8
+
+    // MARK: Saved state (written to disk)
+
+    private(set) var notes: [Note] = []
+    private(set) var completedAssignmentIDs: Set<String> = []
+    /// Everything from today through the next week, sorted by due date.
+    private(set) var upcoming: [Assignment] = []
+    private(set) var lastUpdated: Date?
+
+    // MARK: Settings (UserDefaults)
+
+    private(set) var canvasURL: String
+    var includeCalendarEvents: Bool {
+        didSet { defaults.set(includeCalendarEvents, forKey: Keys.includeEvents) }
+    }
+
+    // MARK: Live state
+
+    private(set) var isLoading = false
+    private(set) var errorMessage: String?
+    private(set) var feedItemCount: Int?
+    /// Updated every minute, so "past due" and the current day stay correct
+    /// even if the popover is never reopened.
+    private(set) var now = Date()
+
+    var hasFeedURL: Bool { !canvasURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var dataFileURL: URL? { persistence?.fileURL }
+
+    var dueToday: [Assignment] {
+        let calendar = Calendar.current
+        return upcoming.filter {
+            calendar.isDate($0.dueDate, inSameDayAs: now)
+                && (includeCalendarEvents || !$0.isCalendarEvent)
+        }
+    }
+
+    func isCompleted(_ assignment: Assignment) -> Bool {
+        completedAssignmentIDs.contains(assignment.id)
+    }
+
+    // MARK: Private
+
+    private enum Keys {
+        static let canvasURL = "canvasURL"  // same key the first version used
+        static let includeEvents = "includeCalendarEvents"
+    }
+
+    @ObservationIgnored private let persistence: Persistence?
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var lastAttempt: Date?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshToken = UUID()
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var noteRemovalTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var tickTask: Task<Void, Never>?
+
+    /// - Parameter persistence: where to save; `nil` keeps everything in memory (previews).
+    init(persistence: Persistence? = .standard, defaults: UserDefaults = .standard) {
+        self.persistence = persistence
+        self.defaults = defaults
+        canvasURL = defaults.string(forKey: Keys.canvasURL) ?? ""
+        includeCalendarEvents = defaults.bool(forKey: Keys.includeEvents)
+
+        if let saved = persistence?.load() {
+            notes = saved.notes
+            completedAssignmentIDs = saved.completedAssignmentIDs
+            upcoming = saved.cachedAssignments.sorted { $0.dueDate < $1.dueDate }
+            lastUpdated = saved.lastUpdated
+        }
+        resumeNoteRemovals()
+    }
+
+    /// Starts background work: the minute timer, wake and quit handling, and
+    /// the first refresh. Called once at launch (not for previews).
+    func start() {
+        guard tickTask == nil else { return }
+
+        tickTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                self?.tick()
+            }
+        }
+
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveNow() }
+        })
+        observers.append(center.addObserver(
+            forName: .NSCalendarDayChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.now = Date() }
+        })
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // Wi-Fi takes a moment to reconnect after waking; the next tick
+            // (within a minute) will refresh.
+            MainActor.assumeIsolated { self?.lastAttempt = nil }
+        })
+
+        refresh()
+    }
+
+    // MARK: - Refreshing
+
+    /// Called whenever the popover opens.
+    func popoverDidOpen() {
+        now = Date()
+        if let lastAttempt, Date().timeIntervalSince(lastAttempt) < 120 { return }
+        refresh()
+    }
+
+    private func tick() {
+        now = Date()
+        guard hasFeedURL, !isLoading else { return }
+        let interval = errorMessage == nil ? Self.refreshInterval : Self.retryInterval
+        if lastAttempt == nil || Date().timeIntervalSince(lastAttempt!) >= interval {
+            refresh()
+        }
+    }
+
+    /// Starts a refresh, cancelling one already running.
+    func refresh() {
+        refreshTask?.cancel()
+        guard hasFeedURL else {
+            isLoading = false
+            errorMessage = nil
+            return
+        }
+        guard let url = CalendarFetcher.normalizedURL(from: canvasURL) else {
+            isLoading = false
+            errorMessage = CalendarFetcher.FetchError.invalidURL.errorDescription
+            return
+        }
+
+        let token = UUID()
+        refreshToken = token
+        isLoading = true
+        lastAttempt = Date()
+
+        refreshTask = Task { [weak self] in
+            do {
+                let text = try await CalendarFetcher.fetch(url)
+                let items = await ICSParser.parseInBackground(text)
+                self?.apply(items, token: token)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard let self, self.refreshToken == token else { return }
+                self.errorMessage = error.localizedDescription
+                self.isLoading = false
+            }
+        }
+    }
+
+    private func apply(_ items: [Assignment], token: UUID) {
+        // Ignore results from an older request (e.g. the URL changed meanwhile).
+        guard refreshToken == token else { return }
+
+        now = Date()
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: now)
+        let windowEnd = calendar.date(byAdding: .day, value: Self.cacheDays, to: startOfToday) ?? now
+
+        upcoming = items
+            .filter { $0.dueDate >= startOfToday && $0.dueDate < windowEnd }
+            .sorted { $0.dueDate < $1.dueDate }
+        // Forget check marks for things that are no longer in the window.
+        completedAssignmentIDs.formIntersection(upcoming.map(\.id))
+
+        feedItemCount = items.count
+        lastUpdated = now
+        errorMessage = nil
+        isLoading = false
+        scheduleSave()
+    }
+
+    /// Saves a new feed link and reloads. Clears the old list if the link changed.
+    func setCanvasURL(_ newValue: String) {
+        let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed != canvasURL {
+            canvasURL = trimmed
+            defaults.set(trimmed, forKey: Keys.canvasURL)
+            upcoming = []
+            completedAssignmentIDs = []
+            lastUpdated = nil
+            feedItemCount = nil
+            scheduleSave()
+        }
+        refresh()
+    }
+
+    // MARK: - Assignments
+
+    func toggleAssignment(_ assignment: Assignment) {
+        if completedAssignmentIDs.contains(assignment.id) {
+            completedAssignmentIDs.remove(assignment.id)
+        } else {
+            completedAssignmentIDs.insert(assignment.id)
+        }
+        scheduleSave()
+    }
+
+    // MARK: - Notes
+
+    func addNote(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        notes.append(Note(text: trimmed))
+        scheduleSave()
+    }
+
+    func updateNoteText(id: UUID, to text: String) {
+        guard let i = notes.firstIndex(where: { $0.id == id }), notes[i].text != text else { return }
+        notes[i].text = text
+        scheduleSave()
+    }
+
+    /// Called when editing ends. A note edited down to nothing is deleted.
+    func finishEditingNote(id: UUID) {
+        guard let note = notes.first(where: { $0.id == id }) else { return }
+        let trimmed = note.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            deleteNote(id: id)
+        } else if trimmed != note.text {
+            updateNoteText(id: id, to: trimmed)
+        }
+    }
+
+    func toggleNote(id: UUID) {
+        guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
+        if notes[i].isDone {
+            notes[i].completedAt = nil
+            noteRemovalTasks.removeValue(forKey: id)?.cancel()
+        } else {
+            notes[i].completedAt = Date()
+            scheduleRemoval(of: id, after: Self.checkedNoteLifetime)
+        }
+        scheduleSave()
+    }
+
+    func deleteNote(id: UUID) {
+        noteRemovalTasks.removeValue(forKey: id)?.cancel()
+        withAnimation(.smooth) {
+            notes.removeAll { $0.id == id }
+        }
+        scheduleSave()
+    }
+
+    private func scheduleRemoval(of id: UUID, after delay: Duration) {
+        noteRemovalTasks[id]?.cancel()
+        noteRemovalTasks[id] = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.noteRemovalTasks[id] = nil
+            self.deleteNote(id: id)
+        }
+    }
+
+    /// After a relaunch, finish removing notes that were checked before quitting.
+    private func resumeNoteRemovals() {
+        let lifetime = TimeInterval(Self.checkedNoteLifetime.components.seconds)
+        let expired = notes.filter { note in
+            guard let done = note.completedAt else { return false }
+            return Date().timeIntervalSince(done) >= lifetime
+        }.map(\.id)
+        if !expired.isEmpty {
+            notes.removeAll { expired.contains($0.id) }
+            scheduleSave()
+        }
+        for note in notes {
+            guard let done = note.completedAt else { continue }
+            let remaining = lifetime - Date().timeIntervalSince(done)
+            scheduleRemoval(of: note.id, after: .seconds(max(remaining, 0)))
+        }
+    }
+
+    // MARK: - Saving
+
+    /// Batches rapid changes (like typing) into a single write.
+    private func scheduleSave() {
+        guard persistence != nil else { return }
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.saveNow()
+        }
+    }
+
+    func saveNow() {
+        saveTask?.cancel()
+        saveTask = nil
+        var saved = SavedData()
+        saved.notes = notes
+        saved.completedAssignmentIDs = completedAssignmentIDs
+        saved.cachedAssignments = upcoming
+        saved.lastUpdated = lastUpdated
+        persistence?.save(saved)
+    }
+
+    func revealDataFile() {
+        guard let url = persistence?.fileURL else { return }
+        saveNow()
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+}
+
+// MARK: - Preview data
+
+extension CanvasStore {
+    static func preview(empty: Bool = false, connected: Bool = true) -> CanvasStore {
+        let defaults = UserDefaults(suiteName: "CanvasBarPreview-\(UUID().uuidString)")!
+        if connected { defaults.set("https://canvas.uw.edu/feeds/calendars/user_example.ics", forKey: Keys.canvasURL) }
+        let store = CanvasStore(persistence: nil, defaults: defaults)
+        guard !empty else { return store }
+
+        let today = Calendar.current.startOfDay(for: Date())
+        func at(_ hour: Int, _ minute: Int) -> Date {
+            Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: today)!
+        }
+        store.upcoming = [
+            Assignment(id: "event-assignment-1", title: "Reading Quiz 7", course: "INFO 200 A Au 26",
+                       dueDate: at(10, 0), isAllDay: false, url: URL(string: "https://canvas.uw.edu"), isCalendarEvent: false),
+            Assignment(id: "event-assignment-2", title: "Problem Set 6: Dynamic Programming", course: "CSE 373 B Au 26",
+                       dueDate: at(17, 0), isAllDay: false, url: URL(string: "https://canvas.uw.edu"), isCalendarEvent: false),
+            Assignment(id: "event-assignment-3", title: "Lab Report 4", course: "PHYS 121 AC Au 26",
+                       dueDate: at(23, 59), isAllDay: false, url: nil, isCalendarEvent: false),
+        ]
+        store.completedAssignmentIDs = ["event-assignment-1"]
+        store.notes = [
+            Note(text: "Bring calculator to the midterm"),
+            Note(text: "Email TA about regrade", completedAt: Date()),
+            Note(text: "Office hours Thursday 3:30 in CSE2 152"),
+        ]
+        store.lastUpdated = Date()
+        return store
+    }
+}

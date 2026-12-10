@@ -1,0 +1,10 @@
+{
+  "images" : [
+    { "filename" : "MenuBar-ucla.png", "idiom" : "mac", "scale" : "1x" },
+    { "filename" : "MenuBar-ucla@2x.png", "idiom" : "mac", "scale" : "2x" },
+    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "MenuBar-ucla-dark.png", "idiom" : "mac", "scale" : "1x" },
+    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "MenuBar-ucla-dark@2x.png", "idiom" : "mac", "scale" : "2x" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 },
+  "properties" : { "template-rendering-intent" : "original" }
+}

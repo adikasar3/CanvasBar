@@ -1,0 +1,10 @@
+{
+  "images" : [
+    { "filename" : "MenuBar-stanford.png", "idiom" : "mac", "scale" : "1x" },
+    { "filename" : "MenuBar-stanford@2x.png", "idiom" : "mac", "scale" : "2x" },
+    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "MenuBar-stanford-dark.png", "idiom" : "mac", "scale" : "1x" },
+    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "MenuBar-stanford-dark@2x.png", "idiom" : "mac", "scale" : "2x" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 },
+  "properties" : { "template-rendering-intent" : "original" }
+}

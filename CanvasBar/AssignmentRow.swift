@@ -1,53 +1,90 @@
 import SwiftUI
 
 struct AssignmentRow: View {
-    @Binding var assignment: Assignment
+    let assignment: Assignment
+    let isDone: Bool
+    let now: Date
+    let onToggle: () -> Void
 
-    private var dueDateText: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d"
-        return formatter.string(from: assignment.dueDate)
+    @Environment(\.openURL) private var openURL
+    @State private var isHovering = false
+
+    private var courseColor: Color { CourseColor.color(for: assignment.course) }
+
+    private var isPastDue: Bool {
+        !isDone && !assignment.isAllDay && assignment.dueDate < now
+    }
+
+    private var dueText: String {
+        assignment.isAllDay ? "All day" : assignment.dueDate.formatted(date: .omitted, time: .shortened)
     }
 
     var body: some View {
-        HStack {
-            Button {
-                assignment.isDone.toggle()
-            } label: {
-                Image(systemName: assignment.isDone ? "checkmark.square.fill" : "square")
-                    .foregroundColor(assignment.isDone ? .accentColor : .secondary)
-            }
-            .buttonStyle(.plain)
+        HStack(alignment: .top, spacing: 10) {
+            CheckButton(isOn: isDone, tint: courseColor, action: onToggle)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(assignment.title)
-                    .font(.body)
-                    .strikethrough(assignment.isDone)
-                    .foregroundColor(assignment.isDone ? .secondary : .primary)
+                    .lineLimit(2)
+                    .strikethrough(isDone, color: .secondary)
+                    .foregroundStyle(isDone ? .secondary : .primary)
 
-                Text(assignment.course)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
-            Text(dueDateText)
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(courseColor)
+                        .frame(width: 6, height: 6)
+                    Text(assignment.course)
+                        .lineLimit(1)
+                }
                 .font(.caption)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(dueText)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(isPastDue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                if assignment.url != nil {
+                    Image(systemName: "arrow.up.forward")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .opacity(isHovering ? 1 : 0)
+                }
+            }
+            .padding(.top, 1)
         }
-        .padding(.vertical, 4)
+        .rowBackground(highlighted: isHovering)
+        .onHover { isHovering = $0 }
+        .onTapGesture(perform: open)
+        .help(assignment.url != nil ? "Open in Canvas" : "")
+        .contextMenu {
+            Button(isDone ? "Mark as Not Done" : "Mark as Done", action: onToggle)
+            if assignment.url != nil {
+                Button("Open in Canvas", action: open)
+            }
+            Divider()
+            Button("Copy Title") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(assignment.title, forType: .string)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: isDone ? "Mark as not done" : "Mark as done", onToggle)
+    }
+
+    private func open() {
+        if let url = assignment.url { openURL(url) }
     }
 }
 
 #Preview {
-    AssignmentRow(
-        assignment: .constant(
-            Assignment(
-                title: "Physics Homework 7",
-                course: "PHYS 121",
-                dueDate: Date()
-            )
-        )
-    )
+    let store = CanvasStore.preview()
+    VStack(spacing: 0) {
+        ForEach(store.dueToday) { item in
+            AssignmentRow(assignment: item, isDone: store.isCompleted(item), now: Date()) {}
+        }
+    }
+    .padding()
+    .frame(width: 340)
 }

@@ -2,21 +2,29 @@ import SwiftUI
 
 @main
 struct CanvasBarApp: App {
-    @StateObject private var store = AssignmentStore()
+    @State private var store: CanvasStore
+    @AppStorage("monochromeMenuBarIcon") private var monochromeIcon = false
+    @AppStorage("menuBarLogo") private var logo: SchoolLogo = .washington
+
+    init() {
+        let store = CanvasStore()
+        store.start()
+        _store = State(initialValue: store)
+    }
 
     var body: some Scene {
         MenuBarExtra {
             ContentView()
-                .environmentObject(store)
+                .environment(store)
         } label: {
-            Text("W")
-                .font(.system(size: 16, weight: .bold))
+            Image(nsImage: logo.menuBarImage(monochrome: monochromeIcon))
+                .accessibilityLabel("CanvasBar")
         }
         .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView()
-                .environmentObject(store)
+                .environment(store)
         }
     }
 }
