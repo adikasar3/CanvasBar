@@ -11,6 +11,7 @@ nonisolated enum ICSParser {
 
     static func parse(_ text: String) -> [Assignment] {
         var results: [Assignment] = []
+        var seenIDs: Set<String> = []
         var event: [String: Property]?
         // Sub-components like VALARM have their own SUMMARY etc.; ignore them.
         var nestedDepth = 0
@@ -28,7 +29,10 @@ nonisolated enum ICSParser {
                 if nestedDepth > 0 {
                     nestedDepth -= 1
                 } else if line == "END:VEVENT", let props = event {
-                    if let item = makeAssignment(from: props) { results.append(item) }
+                    // Lists need unique IDs, so skip repeats.
+                    if let item = makeAssignment(from: props), seenIDs.insert(item.id).inserted {
+                        results.append(item)
+                    }
                     event = nil
                 }
                 continue
