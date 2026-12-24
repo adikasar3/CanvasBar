@@ -64,8 +64,9 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if store.hasFeedURL && store.streakDays > 0 {
+            if store.hasFeedURL {
                 streakBadge(store.streakDays)
+                    .padding(.trailing, 4)
             }
             if store.hasFeedURL {
                 if store.isLoading {
@@ -94,11 +95,14 @@ struct ContentView: View {
         return HStack(spacing: 3) {
             Image(systemName: "flame.fill")
                 .foregroundStyle(.orange)
-            Text("\(days)")
+            Text(days == 1 ? "1 day" : "\(days) days")
                 .monospacedDigit()
-                .contentTransition(.numericText())
         }
-        .font(.callout.weight(.semibold))
+        .font(.caption.weight(.semibold))
+        .fixedSize()
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.orange.opacity(0.15), in: Capsule())
         .help(description)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(description)
@@ -309,12 +313,14 @@ struct ContentView: View {
                 .font(.caption)
                 .foregroundStyle(.tertiary)
             Spacer()
-            Button("Quit") { NSApp.terminate(nil) }
-                .buttonStyle(.plain)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        }
+        .background {
+            // Quit lives in Settings; this only keeps ⌘Q working here.
+            Button("Quit CanvasBar") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
-                .help("Quit CanvasBar (⌘Q)")
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
