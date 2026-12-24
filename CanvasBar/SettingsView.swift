@@ -50,10 +50,14 @@ struct SettingsView: View {
             }
 
             Section {
-                Picker("Remind me", selection: $store.reminderLead) {
-                    ForEach(ReminderLead.allCases) { Text($0.name).tag($0) }
+                Picker("Remind me", selection: $store.reminderHours) {
+                    Text("Never").tag(0)
+                    Divider()
+                    ForEach(Reminders.hourChoices, id: \.self) { hours in
+                        Text(hours == 1 ? "1 hour before" : "\(hours) hours before").tag(hours)
+                    }
                 }
-                if remindersBlocked && store.reminderLead != .off {
+                if remindersBlocked && store.reminderHours != 0 {
                     LabeledContent("Notifications are off for CanvasBar") {
                         Button("Open Notifications…", action: openNotificationSettings)
                     }
@@ -66,8 +70,8 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            .task(id: store.reminderLead) {
-                if store.reminderLead != .off { _ = await Reminders.requestPermission() }
+            .task(id: store.reminderHours) {
+                if store.reminderHours != 0 { _ = await Reminders.requestPermission() }
                 remindersBlocked = await Reminders.isBlocked()
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

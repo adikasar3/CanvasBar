@@ -1,29 +1,13 @@
 import AppKit
 import UserNotifications
 
-/// How long before a deadline to send a reminder.
-enum ReminderLead: Int, CaseIterable, Identifiable {
-    case off = 0
-    case oneHour = 1
-    case threeHours = 3
-
-    var id: Int { rawValue }
-    var interval: TimeInterval { TimeInterval(rawValue) * 60 * 60 }
-
-    var name: String {
-        switch self {
-        case .off: "Off"
-        case .oneHour: "1 hour before"
-        case .threeHours: "3 hours before"
-        }
-    }
-}
-
 /// Keeps the reminders macOS has scheduled in line with the assignment list.
 /// macOS delivers them itself, so they arrive even if CanvasBar has quit.
 final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// macOS only holds on to a limited number of pending notifications.
     private static let limit = 60
+    /// The choices offered in Settings, in hours before the deadline.
+    static let hourChoices = 1...6
     private nonisolated static let urlKey = "url"
 
     private var center: UNUserNotificationCenter { .current() }
@@ -44,11 +28,11 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Replaces the scheduled reminders with ones for `assignments`.
-    func sync(_ assignments: [Assignment], lead: ReminderLead) {
-        let wanted = lead == .off ? [] : assignments
-            .filter { $0.deadline.addingTimeInterval(-lead.interval) > Date() }
+    func sync(_ assignments: [Assignment], hoursBefore: Int) {
+        let wanted = hoursBefore == 0 ? [] : assignments
+            .filter { $0.deadline.addingTimeInterval(-Self.interval(hoursBefore)) > Date() }
             .prefix(Self.limit)
-            .map { Self.request(for: $0, lead: lead) }
+            .map { Self.request(for: $0, hoursBefore: hoursBefore) }
         let wantedIDs = Set(wanted.map(\.identifier))
 
         syncTask?.cancel()
@@ -65,7 +49,9 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    private static func request(for assignment: Assignment, lead: ReminderLead) -> UNNotificationRequest {
+    private static func interval(_ hours: Int) -> TimeInterval { TimeInterval(hours) * 60 * 60 }
+
+    private static func request(for assignment: Assignment, hoursBefore: Int) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = assignment.title
         let due = assignment.isAllDay
@@ -75,7 +61,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         content.sound = .default
         if let url = assignment.url { content.userInfo = [urlKey: url.absoluteString] }
 
-        let fireDate = assignment.deadline.addingTimeInterval(-lead.interval)
+        let fireDate = assignment.deadline.addingTimeInterval(-interval(hoursBefore))
         let components = Calendar.current.dateComponents(
             [.year, .month, .day, .hour, .minute, .second], from: fireDate)
         return UNNotificationRequest(

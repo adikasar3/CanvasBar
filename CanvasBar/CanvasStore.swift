@@ -31,9 +31,10 @@ final class CanvasStore {
     var showsOverdue: Bool {
         didSet { defaults.set(showsOverdue, forKey: Keys.showsOverdue) }
     }
-    var reminderLead: ReminderLead {
+    /// Hours before a deadline to send a reminder; 0 means never.
+    var reminderHours: Int {
         didSet {
-            defaults.set(reminderLead.rawValue, forKey: Keys.reminderLead)
+            defaults.set(reminderHours, forKey: Keys.reminderHours)
             syncReminders()
         }
     }
@@ -108,7 +109,7 @@ final class CanvasStore {
         static let canvasURL = "canvasURL"  // same key the first version used
         static let includeEvents = "includeCalendarEvents"
         static let showsOverdue = "showOverdueAssignments"
-        static let reminderLead = "reminderLeadHours"
+        static let reminderHours = "reminderLeadHours"
     }
 
     @ObservationIgnored private let persistence: Persistence?
@@ -130,7 +131,8 @@ final class CanvasStore {
         canvasURL = defaults.string(forKey: Keys.canvasURL) ?? ""
         includeCalendarEvents = defaults.bool(forKey: Keys.includeEvents)
         showsOverdue = defaults.object(forKey: Keys.showsOverdue) as? Bool ?? true
-        reminderLead = ReminderLead(rawValue: defaults.integer(forKey: Keys.reminderLead)) ?? .off
+        let savedHours = defaults.integer(forKey: Keys.reminderHours)
+        reminderHours = Reminders.hourChoices.contains(savedHours) ? savedHours : 0
 
         if let saved = persistence?.load() {
             notes = saved.notes
@@ -285,7 +287,7 @@ final class CanvasStore {
     }
 
     private func syncReminders() {
-        reminders?.sync(assignments.filter { !$0.isCalendarEvent && !isCompleted($0) }, lead: reminderLead)
+        reminders?.sync(assignments.filter { !$0.isCalendarEvent && !isCompleted($0) }, hoursBefore: reminderHours)
     }
 
     // MARK: - Notes

@@ -5,7 +5,7 @@ A macOS menu bar app that shows your Canvas assignments due today, with a quick 
 - **Menu bar count** of what's left today
 - **Coming Up** shows the next 7 days, folded into one line
 - **Overdue** keeps unchecked assignments for two days after they were due
-- **Reminders** 1 or 3 hours before a deadline (optional)
+- **Reminders** 1 to 6 hours before a deadline (optional)
 - **⌃⌥C** opens it from any app (optional)
 
 Canvas's calendar feed doesn't say what you've submitted, so check assignments off as you finish them.
