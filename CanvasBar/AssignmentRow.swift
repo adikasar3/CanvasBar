@@ -18,6 +18,11 @@ struct AssignmentRow: View {
     }
 
     private var dueText: String {
+        if !isDone, let timeLeft = assignment.timeLeft(at: now) { return timeLeft }
+        return exactDueText
+    }
+
+    private var exactDueText: String {
         let time = assignment.dueDate.formatted(date: .omitted, time: .shortened)
         guard showsDay else { return assignment.isAllDay ? "All day" : time }
         let day = assignment.shortDay(relativeTo: now)
@@ -50,6 +55,7 @@ struct AssignmentRow: View {
                 Text(dueText)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(isPastDue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .help(exactDueText)
                 if assignment.url != nil {
                     Image(systemName: "arrow.up.forward")
                         .font(.caption2.weight(.semibold))

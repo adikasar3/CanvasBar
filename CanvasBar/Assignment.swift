@@ -15,6 +15,17 @@ nonisolated struct Assignment: Identifiable, Codable, Hashable, Sendable {
     /// things that are actually due.
     let isCalendarEvent: Bool
 
+    /// "in 45m" or "in 2h 10m" once the deadline is within three hours.
+    func timeLeft(at now: Date) -> String? {
+        let seconds = dueDate.timeIntervalSince(now)
+        guard !isAllDay, seconds > 0, seconds <= 3 * 60 * 60 else { return nil }
+        // Round up, so it never reads "in 0m" before the deadline.
+        let minutes = Int((seconds / 60).rounded(.up))
+        let (h, m) = (minutes / 60, minutes % 60)
+        if h == 0 { return "in \(m)m" }
+        return m == 0 ? "in \(h)h" : "in \(h)h \(m)m"
+    }
+
     /// The due day in short form: "Fri", or "Dec 31" once a weekday alone
     /// would be ambiguous (a full week or more away).
     func shortDay(relativeTo now: Date, calendar: Calendar = .current) -> String {
