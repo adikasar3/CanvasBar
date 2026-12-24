@@ -35,27 +35,42 @@ struct CheckButton: View {
     }
 }
 
-/// A small round icon button that highlights on hover, like the controls in
-/// Control Center.
-struct IconButton: View {
-    let systemImage: String
-    let label: String
+/// A full-width row that acts like a menu item: a title, with a shortcut or
+/// status on the right.
+struct MenuRow: View {
+    let title: String
+    let detail: String
     let action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
     @State private var isHovering = false
+
+    init(_ title: String, detail: String, action: @escaping () -> Void) {
+        self.title = title
+        self.detail = detail
+        self.action = action
+    }
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(.primary.opacity(isHovering ? 0.08 : 0)))
-                .contentShape(Circle())
+            HStack {
+                Text(title)
+                    .foregroundStyle(isEnabled ? .primary : .secondary)
+                Spacer()
+                Text(detail)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(.primary.opacity(isHovering && isEnabled ? 0.1 : 0))
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
-        .help(label)
-        .accessibilityLabel(label)
+        .accessibilityLabel(title)
     }
 }
 

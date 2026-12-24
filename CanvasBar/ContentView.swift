@@ -44,8 +44,8 @@ struct ContentView: View {
             Divider()
 
             footer
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
         }
         .frame(width: 340)
         .defaultFocus($focus, .newNote)
@@ -64,25 +64,9 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if store.hasFeedURL && store.streakDays > 0 {
+            if store.hasFeedURL {
                 streakBadge(store.streakDays)
             }
-            if store.hasFeedURL {
-                if store.isLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 26, height: 26)
-                } else {
-                    IconButton(systemImage: "arrow.clockwise", label: "Refresh (⌘R)") {
-                        store.refresh()
-                    }
-                    .keyboardShortcut("r")
-                }
-            }
-            IconButton(systemImage: "gearshape", label: "Settings (⌘,)") {
-                SettingsWindow.open(using: openSettings)
-            }
-            .keyboardShortcut(",")
         }
     }
 
@@ -93,8 +77,9 @@ struct ContentView: View {
 
         return HStack(spacing: 3) {
             Image(systemName: "flame.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(days > 0 ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
             Text("\(days)")
+                .foregroundStyle(days > 0 ? .primary : .secondary)
                 .monospacedDigit()
                 .contentTransition(.numericText())
         }
@@ -303,24 +288,25 @@ struct ContentView: View {
 
     // MARK: - Footer
 
+    /// Plain menu rows, like the bottom of Apple's own menu bar extras.
     private var footer: some View {
-        HStack {
-            Text(updatedText)
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-            Spacer()
-            Button("Quit") { NSApp.terminate(nil) }
-                .buttonStyle(.plain)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            if store.hasFeedURL {
+                MenuRow("Refresh", detail: updatedText) { store.refresh() }
+                    .keyboardShortcut("r")
+                    .disabled(store.isLoading)
+                    .help("Refresh (⌘R)")
+            }
+            MenuRow("Settings…", detail: "⌘,") { SettingsWindow.open(using: openSettings) }
+                .keyboardShortcut(",")
+            MenuRow("Quit CanvasBar", detail: "⌘Q") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
-                .help("Quit CanvasBar (⌘Q)")
         }
     }
 
     private var updatedText: String {
-        guard store.hasFeedURL else { return "Not connected" }
-        guard let date = store.lastUpdated else { return store.isLoading ? "Updating…" : "Not updated yet" }
+        if store.isLoading { return "Updating…" }
+        guard let date = store.lastUpdated else { return "Not updated yet" }
         let isToday = Calendar.current.isDateInToday(date)
         return "Updated " + date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened)
     }
