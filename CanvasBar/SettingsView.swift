@@ -7,6 +7,8 @@ struct SettingsView: View {
     @AppStorage("showMenuBarCount") private var showCount = true
     @AppStorage("menuBarLogo") private var logo: SchoolLogo = .washington
 
+    @AppStorage(GlobalShortcut.defaultsKey) private var shortcutEnabled = false
+
     @State private var draftURL = ""
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError: String?
@@ -75,6 +77,10 @@ struct SettingsView: View {
                 Toggle("Open at login", isOn: Binding(
                     get: { loginStatus == .enabled || loginStatus == .requiresApproval },
                     set: setLaunchAtLogin
+                ))
+                Toggle("Open from any app with \(GlobalShortcut.displayName)", isOn: Binding(
+                    get: { shortcutEnabled },
+                    set: { shortcutEnabled = GlobalShortcut.setEnabled($0) && $0 }
                 ))
                 if loginStatus == .requiresApproval {
                     LabeledContent("Allow CanvasBar in System Settings") {

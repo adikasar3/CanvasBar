@@ -7,6 +7,7 @@ struct CanvasBarApp: App {
     init() {
         let store = CanvasStore()
         store.start()
+        GlobalShortcut.setEnabled(UserDefaults.standard.bool(forKey: GlobalShortcut.defaultsKey))
         _store = State(initialValue: store)
     }
 
