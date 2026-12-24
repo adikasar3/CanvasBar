@@ -104,13 +104,9 @@ private struct GeneralSettings: View {
         .onAppear { loginStatus = SMAppService.mainApp.status }
     }
 
-    /// "2.1 (4)", read from the app itself so it's never out of date.
-    private static let version: String = {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "Unknown"
-        guard let build = info?["CFBundleVersion"] as? String else { return version }
-        return "\(version) (\(build))"
-    }()
+    /// Read from the app itself so it's never out of date.
+    private static let version =
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
 
     private func setLaunchAtLogin(_ enabled: Bool) {
         loginError = nil
