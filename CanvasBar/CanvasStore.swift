@@ -259,8 +259,9 @@ final class CanvasStore {
         assignments = items
             .filter { $0.dueDate >= overdueStart && $0.dueDate < windowEnd }
             .sorted { $0.dueDate < $1.dueDate }
-        // Forget check marks for things that are no longer in the window.
-        completedAssignmentIDs.formIntersection(assignments.map(\.id))
+        // Forget check marks only for things that are over. Items missing from
+        // the feed keep theirs, since Canvas sometimes leaves things out briefly.
+        completedAssignmentIDs.subtract(items.filter { $0.dueDate < overdueStart }.map(\.id))
 
         feedItemCount = items.count
         lastUpdated = now
