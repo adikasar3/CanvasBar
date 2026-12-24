@@ -90,6 +90,15 @@ private struct GeneralSettings: View {
             Section("About") {
                 LabeledContent("Version", value: Self.version)
             }
+
+            Section {
+                LabeledContent {
+                    Button("Quit") { NSApp.terminate(nil) }
+                } label: {
+                    Text("Quit CanvasBar")
+                    Text("Removes it from the menu bar until you open it again.")
+                }
+            }
         }
         .settingsPane()
         .onAppear { loginStatus = SMAppService.mainApp.status }
