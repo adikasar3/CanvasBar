@@ -28,6 +28,9 @@ final class CanvasStore {
         didSet { defaults.set(includeCalendarEvents, forKey: Keys.includeEvents) }
     }
 
+    var showsOverdue: Bool {
+        didSet { defaults.set(showsOverdue, forKey: Keys.showsOverdue) }
+    }
     var reminderLead: ReminderLead {
         didSet {
             defaults.set(reminderLead.rawValue, forKey: Keys.reminderLead)
@@ -51,6 +54,7 @@ final class CanvasStore {
     /// One that was just checked stays until the popover is next opened, so a
     /// misclick can be undone.
     var overdue: [Assignment] {
+        guard showsOverdue else { return [] }
         let startOfToday = Calendar.current.startOfDay(for: now)
         return assignments.filter {
             $0.dueDate < startOfToday && $0.dueDate >= overdueStart && !$0.isCalendarEvent
@@ -103,6 +107,7 @@ final class CanvasStore {
     private enum Keys {
         static let canvasURL = "canvasURL"  // same key the first version used
         static let includeEvents = "includeCalendarEvents"
+        static let showsOverdue = "showOverdueAssignments"
         static let reminderLead = "reminderLeadHours"
     }
 
@@ -124,6 +129,7 @@ final class CanvasStore {
         self.defaults = defaults
         canvasURL = defaults.string(forKey: Keys.canvasURL) ?? ""
         includeCalendarEvents = defaults.bool(forKey: Keys.includeEvents)
+        showsOverdue = defaults.object(forKey: Keys.showsOverdue) as? Bool ?? true
         reminderLead = ReminderLead(rawValue: defaults.integer(forKey: Keys.reminderLead)) ?? .off
 
         if let saved = persistence?.load() {

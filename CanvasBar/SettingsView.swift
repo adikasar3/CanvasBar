@@ -33,6 +33,7 @@ struct SettingsView: View {
                                   || (draftIsSaved && store.isLoading))
                 }
                 Toggle("Include calendar events", isOn: $store.includeCalendarEvents)
+                Toggle("Show overdue assignments", isOn: $store.showsOverdue)
             } header: {
                 Text("Canvas Calendar")
             } footer: {
