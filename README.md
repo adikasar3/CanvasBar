@@ -16,14 +16,14 @@ Requires macOS 14 Sonoma or later.
 ## Setup
 
 1. In Canvas, open **Calendar** and click **Calendar Feed** in the right sidebar. Copy the link.
-2. Click the school logo in the menu bar, open Settings (⌘,), paste the link, and click **Connect**.
+2. Click the school logo in the menu bar, open Settings (⌘,), go to **Assignments**, paste the link, and click **Connect**.
 
-Pick your school's logo for the menu bar in Settings → Menu Bar Icon (Washington, Stanford,
+Pick your school's logo for the menu bar in Settings → Menu Bar (Washington, Stanford,
 Berkeley, UCLA, Michigan, Harvard, MIT, Yale), in color or monochrome.
 
 Notes, check marks, and your streak are saved to
 `~/Library/Containers/com.adikasar.CanvasBar/Data/Library/Application Support/CanvasBar/CanvasBar.json`
-(Settings → Show in Finder).
+(Settings → General → Show in Finder).
 
 ## Building
 
