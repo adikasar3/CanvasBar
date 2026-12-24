@@ -65,7 +65,7 @@ struct ContentView: View {
             }
             Spacer()
             if store.hasFeedURL {
-                streakBadge(store.streakDays)
+                StreakBadge(days: store.streakDays)
                     .padding(.trailing, 4)
             }
             if store.hasFeedURL {
@@ -85,27 +85,6 @@ struct ContentView: View {
             }
             .keyboardShortcut(",")
         }
-    }
-
-    private func streakBadge(_ days: Int) -> some View {
-        let description = days == 1
-            ? "1 day without a missed assignment"
-            : "\(days) days without a missed assignment"
-
-        return HStack(spacing: 3) {
-            Image(systemName: "flame.fill")
-                .foregroundStyle(.orange)
-            Text(days == 1 ? "1 day" : "\(days) days")
-                .monospacedDigit()
-        }
-        .font(.caption.weight(.semibold))
-        .fixedSize()
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(.orange.opacity(0.15), in: Capsule())
-        .help(description)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(description)
     }
 
     // MARK: - Assignments
