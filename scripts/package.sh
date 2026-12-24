@@ -15,7 +15,8 @@ mkdir -p "$DIST" "$STAGE"
 
 echo "Building Release…"
 xcodebuild -project CanvasBar.xcodeproj -scheme CanvasBar -configuration Release \
-    -destination "generic/platform=macOS" -derivedDataPath "$BUILD/dd" -quiet build
+    -destination "generic/platform=macOS" -derivedDataPath "$BUILD/dd" -quiet \
+    CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build  # leaves out the debugging entitlement
 
 # Zip with ditto so the code signature and app bundle stay intact.
 ditto -c -k --keepParent "$APP" "$DIST/CanvasBar.zip"
