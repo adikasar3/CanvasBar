@@ -3,8 +3,6 @@ import SwiftUI
 @main
 struct CanvasBarApp: App {
     @State private var store: CanvasStore
-    @AppStorage("monochromeMenuBarIcon") private var monochromeIcon = false
-    @AppStorage("menuBarLogo") private var logo: SchoolLogo = .washington
 
     init() {
         let store = CanvasStore()
@@ -17,8 +15,8 @@ struct CanvasBarApp: App {
             ContentView()
                 .environment(store)
         } label: {
-            Image(nsImage: logo.menuBarImage(monochrome: monochromeIcon))
-                .accessibilityLabel("CanvasBar")
+            MenuBarLabel()
+                .environment(store)
         }
         .menuBarExtraStyle(.window)
 
@@ -26,5 +24,26 @@ struct CanvasBarApp: App {
             SettingsView()
                 .environment(store)
         }
+    }
+}
+
+/// The school logo, plus how many assignments are left today.
+private struct MenuBarLabel: View {
+    @Environment(CanvasStore.self) private var store
+    @AppStorage("monochromeMenuBarIcon") private var monochromeIcon = false
+    @AppStorage("menuBarLogo") private var logo: SchoolLogo = .washington
+    @AppStorage("showMenuBarCount") private var showCount = true
+
+    var body: some View {
+        let count = showCount ? store.remainingTodayCount : 0
+
+        HStack {
+            Image(nsImage: logo.menuBarImage(monochrome: monochromeIcon))
+            if count > 0 {
+                Text("\(count)")
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(count > 0 ? "CanvasBar, \(count) left today" : "CanvasBar")
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(CanvasStore.self) private var store
     @AppStorage("monochromeMenuBarIcon") private var monochromeIcon = false
+    @AppStorage("showMenuBarCount") private var showCount = true
     @AppStorage("menuBarLogo") private var logo: SchoolLogo = .washington
 
     @State private var draftURL = ""
@@ -41,6 +42,7 @@ struct SettingsView: View {
             Section("Menu Bar Icon") {
                 SchoolLogoPicker(selection: $logo, monochrome: monochromeIcon)
                 Toggle("Monochrome", isOn: $monochromeIcon)
+                Toggle("Show number of assignments left today", isOn: $showCount)
             }
 
             Section("General") {

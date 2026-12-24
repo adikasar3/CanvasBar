@@ -45,6 +45,12 @@ final class CanvasStore {
         }
     }
 
+    /// The number shown in the menu bar. Lectures and other calendar events
+    /// aren't something to finish, so they never count.
+    var remainingTodayCount: Int {
+        dueToday.filter { !$0.isCalendarEvent && !isCompleted($0) }.count
+    }
+
     /// Due after today, through the end of the saved week.
     var comingUp: [Assignment] {
         guard let tomorrow = Calendar.current.date(
