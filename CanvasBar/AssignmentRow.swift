@@ -4,6 +4,8 @@ struct AssignmentRow: View {
     let assignment: Assignment
     let isDone: Bool
     let now: Date
+    /// Adds the day to the due time, for rows that aren't due today.
+    var showsDay = false
     let onToggle: () -> Void
 
     @Environment(\.openURL) private var openURL
@@ -16,7 +18,10 @@ struct AssignmentRow: View {
     }
 
     private var dueText: String {
-        assignment.isAllDay ? "All day" : assignment.dueDate.formatted(date: .omitted, time: .shortened)
+        let time = assignment.dueDate.formatted(date: .omitted, time: .shortened)
+        guard showsDay else { return assignment.isAllDay ? "All day" : time }
+        let day = assignment.shortDay(relativeTo: now)
+        return assignment.isAllDay ? day : "\(day) \(time)"
     }
 
     var body: some View {

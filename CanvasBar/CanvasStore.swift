@@ -45,6 +45,15 @@ final class CanvasStore {
         }
     }
 
+    /// Due after today, through the end of the saved week.
+    var comingUp: [Assignment] {
+        guard let tomorrow = Calendar.current.date(
+            byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) else { return [] }
+        return upcoming.filter {
+            $0.dueDate >= tomorrow && (includeCalendarEvents || !$0.isCalendarEvent)
+        }
+    }
+
     func isCompleted(_ assignment: Assignment) -> Bool {
         completedAssignmentIDs.contains(assignment.id)
     }
@@ -341,6 +350,12 @@ extension CanvasStore {
                        dueDate: at(17, 0), isAllDay: false, url: URL(string: "https://canvas.uw.edu"), isCalendarEvent: false),
             Assignment(id: "event-assignment-3", title: "Lab Report 4", course: "PHYS 121 AC Au 26",
                        dueDate: at(23, 59), isAllDay: false, url: nil, isCalendarEvent: false),
+            Assignment(id: "event-assignment-4", title: "Project Proposal", course: "INFO 200 A Au 26",
+                       dueDate: Calendar.current.date(byAdding: .day, value: 1, to: at(9, 0))!,
+                       isAllDay: false, url: URL(string: "https://canvas.uw.edu"), isCalendarEvent: false),
+            Assignment(id: "event-assignment-5", title: "Problem Set 7: Graphs", course: "CSE 373 B Au 26",
+                       dueDate: Calendar.current.date(byAdding: .day, value: 3, to: today)!,
+                       isAllDay: true, url: URL(string: "https://canvas.uw.edu"), isCalendarEvent: false),
         ]
         store.completedAssignmentIDs = ["event-assignment-1"]
         store.notes = [

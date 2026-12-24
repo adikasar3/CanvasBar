@@ -10,6 +10,7 @@ struct ContentView: View {
     @Environment(\.openSettings) private var openSettings
     @FocusState private var focus: Field?
     @State private var newNoteText = ""
+    @AppStorage("comingUpExpanded") private var comingUpExpanded = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,6 +26,7 @@ struct ContentView: View {
                     }
                     if store.hasFeedURL {
                         assignmentsSection
+                        comingUpSection
                     } else {
                         connectCard
                     }
@@ -102,14 +104,48 @@ struct ContentView: View {
             if items.isEmpty {
                 emptyRow
             } else {
-                ForEach(items) { item in
-                    AssignmentRow(
-                        assignment: item,
-                        isDone: store.isCompleted(item),
-                        now: store.now
-                    ) {
-                        withAnimation(.snappy) { store.toggleAssignment(item) }
+                ForEach(items) { row(for: $0) }
+            }
+        }
+    }
+
+    private func row(for item: Assignment, showsDay: Bool = false) -> some View {
+        AssignmentRow(
+            assignment: item,
+            isDone: store.isCompleted(item),
+            now: store.now,
+            showsDay: showsDay
+        ) {
+            withAnimation(.snappy) { store.toggleAssignment(item) }
+        }
+    }
+
+    /// The next seven days, folded into one line until clicked.
+    @ViewBuilder
+    private var comingUpSection: some View {
+        let items = store.comingUp
+        if !items.isEmpty {
+            let remaining = items.filter { !store.isCompleted($0) }.count
+
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    withAnimation(.snappy) { comingUpExpanded.toggle() }
+                } label: {
+                    SectionHeader(title: "Coming Up") {
+                        HStack(spacing: 5) {
+                            Text(remaining == 0 ? "All done" : "\(remaining) in the next 7 days")
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .rotationEffect(.degrees(comingUpExpanded ? 90 : 0))
+                        }
                     }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(comingUpExpanded ? "Expanded" : "Collapsed")
+
+                if comingUpExpanded {
+                    ForEach(items) { row(for: $0, showsDay: true) }
                 }
             }
         }
