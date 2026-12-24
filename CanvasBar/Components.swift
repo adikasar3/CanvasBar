@@ -143,7 +143,8 @@ struct WindowObserver: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     final class Coordinator {
-        private var token: NSObjectProtocol?
+        // Only set on the main thread, then read once more in deinit.
+        private nonisolated(unsafe) var token: NSObjectProtocol?
 
         func observe(_ window: NSWindow, onClose: @escaping @MainActor () -> Void) {
             token = NotificationCenter.default.addObserver(
