@@ -9,6 +9,7 @@ nonisolated struct SavedData: Codable, Sendable {
     /// and still works offline.
     var cachedAssignments: [Assignment] = []
     var lastUpdated: Date?
+    var streak: Streak?
 
     init() {}
 
@@ -20,6 +21,8 @@ nonisolated struct SavedData: Codable, Sendable {
         completedAssignmentIDs = try c.decodeIfPresent(Set<String>.self, forKey: .completedAssignmentIDs) ?? []
         cachedAssignments = try c.decodeIfPresent([Assignment].self, forKey: .cachedAssignments) ?? []
         lastUpdated = try c.decodeIfPresent(Date.self, forKey: .lastUpdated)
+        // A damaged streak shouldn't take the notes down with it.
+        streak = try? c.decodeIfPresent(Streak.self, forKey: .streak)
     }
 }
 

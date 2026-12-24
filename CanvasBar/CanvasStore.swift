@@ -20,6 +20,8 @@ final class CanvasStore {
     /// by due date.
     private(set) var assignments: [Assignment] = []
     private(set) var lastUpdated: Date?
+    /// Starts with the first successful download.
+    private var streak: Streak?
 
     // MARK: Settings (UserDefaults)
 
@@ -86,6 +88,11 @@ final class CanvasStore {
         }
     }
 
+    /// Days in a row without a missed assignment.
+    var streakDays: Int {
+        streak?.count(today: Day(now), assignments: assignments, completedIDs: completedAssignmentIDs) ?? 0
+    }
+
     /// The next unfinished assignment after today, if there is one this week.
     var nextUp: Assignment? {
         comingUp.first { !$0.isCalendarEvent && !isCompleted($0) }
@@ -139,6 +146,7 @@ final class CanvasStore {
             completedAssignmentIDs = saved.completedAssignmentIDs
             assignments = saved.cachedAssignments.sorted { $0.dueDate < $1.dueDate }
             lastUpdated = saved.lastUpdated
+            streak = saved.streak
         }
         resumeNoteRemovals()
     }
@@ -243,6 +251,11 @@ final class CanvasStore {
         let startOfToday = calendar.startOfDay(for: now)
         let windowEnd = calendar.date(byAdding: .day, value: Self.cacheDays, to: startOfToday) ?? now
 
+        // Settle the streak first: it needs the full feed, and the check marks
+        // that are about to be forgotten.
+        if streak == nil { streak = Streak(today: Day(now)) }
+        streak?.settle(before: Day(overdueStart), assignments: items, completedIDs: completedAssignmentIDs)
+
         assignments = items
             .filter { $0.dueDate >= overdueStart && $0.dueDate < windowEnd }
             .sorted { $0.dueDate < $1.dueDate }
@@ -263,6 +276,9 @@ final class CanvasStore {
         if trimmed != canvasURL {
             canvasURL = trimmed
             defaults.set(trimmed, forKey: Keys.canvasURL)
+            // The check marks are cleared below, so finished days must be final.
+            now = Date()
+            streak?.settle(before: Day(now), assignments: assignments, completedIDs: completedAssignmentIDs)
             assignments = []
             completedAssignmentIDs = []
             lastUpdated = nil
@@ -385,6 +401,7 @@ final class CanvasStore {
         saved.completedAssignmentIDs = completedAssignmentIDs
         saved.cachedAssignments = assignments
         saved.lastUpdated = lastUpdated
+        saved.streak = streak
         persistence?.save(saved)
     }
 

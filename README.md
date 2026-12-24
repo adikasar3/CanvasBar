@@ -5,6 +5,7 @@ A macOS menu bar app that shows your Canvas assignments due today, with a quick 
 - **Menu bar count** of what's left today
 - **Coming Up** shows the next 7 days, folded into one line
 - **Overdue** keeps unchecked assignments for two days after they were due
+- **Streak** counts the days in a row without a missed assignment
 - **Reminders** 1 to 6 hours before a deadline (optional)
 - **⌃⌥C** opens it from any app (optional)
 
@@ -20,7 +21,7 @@ Requires macOS 14 Sonoma or later.
 Pick your school's logo for the menu bar in Settings → Menu Bar Icon (Washington, Stanford,
 Berkeley, UCLA, Michigan, Harvard, MIT, Yale), in color or monochrome.
 
-Notes and check marks are saved to
+Notes, check marks, and your streak are saved to
 `~/Library/Containers/com.adikasar.CanvasBar/Data/Library/Application Support/CanvasBar/CanvasBar.json`
 (Settings → Show in Finder).
 
