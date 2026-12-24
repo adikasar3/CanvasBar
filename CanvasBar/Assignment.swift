@@ -15,6 +15,12 @@ nonisolated struct Assignment: Identifiable, Codable, Hashable, Sendable {
     /// things that are actually due.
     let isCalendarEvent: Bool
 
+    /// The moment it's due. All-day items are due at the end of their day.
+    var deadline: Date {
+        guard isAllDay else { return dueDate }
+        return Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: dueDate) ?? dueDate
+    }
+
     /// "in 45m" or "in 2h 10m" once the deadline is within three hours.
     func timeLeft(at now: Date) -> String? {
         let seconds = dueDate.timeIntervalSince(now)

@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var draftURL = ""
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError: String?
+    @State private var remindersBlocked = false
 
     private var draftIsSaved: Bool {
         draftURL.trimmingCharacters(in: .whitespacesAndNewlines) == store.canvasURL
@@ -43,6 +44,31 @@ struct SettingsView: View {
                 SchoolLogoPicker(selection: $logo, monochrome: monochromeIcon)
                 Toggle("Monochrome", isOn: $monochromeIcon)
                 Toggle("Show number of assignments left today", isOn: $showCount)
+            }
+
+            Section {
+                Picker("Remind me", selection: $store.reminderLead) {
+                    ForEach(ReminderLead.allCases) { Text($0.name).tag($0) }
+                }
+                if remindersBlocked && store.reminderLead != .off {
+                    LabeledContent("Notifications are off for CanvasBar") {
+                        Button("Open Notifications…", action: openNotificationSettings)
+                    }
+                    .font(.callout)
+                }
+            } header: {
+                Text("Reminders")
+            } footer: {
+                Text("One notification before each assignment you haven’t checked off.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .task(id: store.reminderLead) {
+                if store.reminderLead != .off { _ = await Reminders.requestPermission() }
+                remindersBlocked = await Reminders.isBlocked()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                Task { remindersBlocked = await Reminders.isBlocked() }
             }
 
             Section("General") {
@@ -108,6 +134,11 @@ struct SettingsView: View {
     private func connect() {
         store.setCanvasURL(draftURL)
         draftURL = store.canvasURL
+    }
+
+    private func openNotificationSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

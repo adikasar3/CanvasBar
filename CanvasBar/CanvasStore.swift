@@ -28,6 +28,13 @@ final class CanvasStore {
         didSet { defaults.set(includeCalendarEvents, forKey: Keys.includeEvents) }
     }
 
+    var reminderLead: ReminderLead {
+        didSet {
+            defaults.set(reminderLead.rawValue, forKey: Keys.reminderLead)
+            syncReminders()
+        }
+    }
+
     // MARK: Live state
 
     private(set) var isLoading = false
@@ -96,6 +103,7 @@ final class CanvasStore {
     private enum Keys {
         static let canvasURL = "canvasURL"  // same key the first version used
         static let includeEvents = "includeCalendarEvents"
+        static let reminderLead = "reminderLeadHours"
     }
 
     @ObservationIgnored private let persistence: Persistence?
@@ -106,6 +114,8 @@ final class CanvasStore {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var noteRemovalTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// Set by `start()`, so previews never schedule real notifications.
+    @ObservationIgnored private var reminders: Reminders?
     @ObservationIgnored private var tickTask: Task<Void, Never>?
 
     /// - Parameter persistence: where to save; `nil` keeps everything in memory (previews).
@@ -114,6 +124,7 @@ final class CanvasStore {
         self.defaults = defaults
         canvasURL = defaults.string(forKey: Keys.canvasURL) ?? ""
         includeCalendarEvents = defaults.bool(forKey: Keys.includeEvents)
+        reminderLead = ReminderLead(rawValue: defaults.integer(forKey: Keys.reminderLead)) ?? .off
 
         if let saved = persistence?.load() {
             notes = saved.notes
@@ -128,6 +139,10 @@ final class CanvasStore {
     /// the first refresh. Called once at launch (not for previews).
     func start() {
         guard tickTask == nil else { return }
+
+        reminders = Reminders()
+        reminders?.start()
+        syncReminders()
 
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -231,6 +246,7 @@ final class CanvasStore {
         errorMessage = nil
         isLoading = false
         scheduleSave()
+        syncReminders()
     }
 
     /// Saves a new feed link and reloads. Clears the old list if the link changed.
@@ -244,6 +260,7 @@ final class CanvasStore {
             lastUpdated = nil
             feedItemCount = nil
             scheduleSave()
+            syncReminders()
         }
         refresh()
     }
@@ -258,6 +275,11 @@ final class CanvasStore {
             justCheckedIDs.insert(assignment.id)
         }
         scheduleSave()
+        syncReminders()
+    }
+
+    private func syncReminders() {
+        reminders?.sync(assignments.filter { !$0.isCalendarEvent && !isCompleted($0) }, lead: reminderLead)
     }
 
     // MARK: - Notes
