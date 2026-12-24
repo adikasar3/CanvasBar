@@ -165,14 +165,21 @@ struct ContentView: View {
     }
 
     private var emptyRow: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
             if store.isLoading && store.lastUpdated == nil {
                 ProgressView().controlSize(.small).frame(width: 20)
                 Text("Loading your calendar…")
             } else {
                 Image(systemName: "sparkles")
                     .frame(width: 20)
-                Text("Nothing due today")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nothing due today")
+                    if let next = store.nextUp {
+                        Text("Next: \(next.title), \(next.shortDay(relativeTo: store.now))")
+                            .font(.caption)
+                            .lineLimit(2)
+                    }
+                }
             }
         }
         .foregroundStyle(.secondary)

@@ -74,6 +74,11 @@ final class CanvasStore {
         }
     }
 
+    /// The next unfinished assignment after today, if there is one this week.
+    var nextUp: Assignment? {
+        comingUp.first { !$0.isCalendarEvent && !isCompleted($0) }
+    }
+
     func isCompleted(_ assignment: Assignment) -> Bool {
         completedAssignmentIDs.contains(assignment.id)
     }
