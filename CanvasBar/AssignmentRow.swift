@@ -14,7 +14,7 @@ struct AssignmentRow: View {
     private var courseColor: Color { CourseColor.color(for: assignment.course) }
 
     private var isPastDue: Bool {
-        !isDone && !assignment.isAllDay && assignment.dueDate < now
+        !isDone && assignment.deadline < now
     }
 
     private var dueText: String {
