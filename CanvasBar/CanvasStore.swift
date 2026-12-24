@@ -9,13 +9,16 @@ final class CanvasStore {
     private static let refreshInterval: TimeInterval = 15 * 60
     private static let retryInterval: TimeInterval = 5 * 60
     private static let cacheDays = 8
+    /// How many days unfinished work stays in the list after its due day.
+    private static let overdueDays = 2
 
     // MARK: Saved state (written to disk)
 
     private(set) var notes: [Note] = []
     private(set) var completedAssignmentIDs: Set<String> = []
-    /// Everything from today through the next week, sorted by due date.
-    private(set) var upcoming: [Assignment] = []
+    /// Everything from the last couple of days through the next week, sorted
+    /// by due date.
+    private(set) var assignments: [Assignment] = []
     private(set) var lastUpdated: Date?
 
     // MARK: Settings (UserDefaults)
@@ -37,9 +40,20 @@ final class CanvasStore {
     var hasFeedURL: Bool { !canvasURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var dataFileURL: URL? { persistence?.fileURL }
 
+    /// Assignments from the last couple of days that were never checked off.
+    /// One that was just checked stays until the popover is next opened, so a
+    /// misclick can be undone.
+    var overdue: [Assignment] {
+        let startOfToday = Calendar.current.startOfDay(for: now)
+        return assignments.filter {
+            $0.dueDate < startOfToday && $0.dueDate >= overdueStart && !$0.isCalendarEvent
+                && (!isCompleted($0) || justCheckedIDs.contains($0.id))
+        }
+    }
+
     var dueToday: [Assignment] {
         let calendar = Calendar.current
-        return upcoming.filter {
+        return assignments.filter {
             calendar.isDate($0.dueDate, inSameDayAs: now)
                 && (includeCalendarEvents || !$0.isCalendarEvent)
         }
@@ -55,7 +69,7 @@ final class CanvasStore {
     var comingUp: [Assignment] {
         guard let tomorrow = Calendar.current.date(
             byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) else { return [] }
-        return upcoming.filter {
+        return assignments.filter {
             $0.dueDate >= tomorrow && (includeCalendarEvents || !$0.isCalendarEvent)
         }
     }
@@ -65,6 +79,14 @@ final class CanvasStore {
     }
 
     // MARK: Private
+
+    private var justCheckedIDs: Set<String> = []
+
+    private var overdueStart: Date {
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: now)
+        return calendar.date(byAdding: .day, value: -Self.overdueDays, to: startOfToday) ?? startOfToday
+    }
 
     private enum Keys {
         static let canvasURL = "canvasURL"  // same key the first version used
@@ -91,7 +113,7 @@ final class CanvasStore {
         if let saved = persistence?.load() {
             notes = saved.notes
             completedAssignmentIDs = saved.completedAssignmentIDs
-            upcoming = saved.cachedAssignments.sorted { $0.dueDate < $1.dueDate }
+            assignments = saved.cachedAssignments.sorted { $0.dueDate < $1.dueDate }
             lastUpdated = saved.lastUpdated
         }
         resumeNoteRemovals()
@@ -136,6 +158,7 @@ final class CanvasStore {
     /// Called whenever the popover opens.
     func popoverDidOpen() {
         now = Date()
+        justCheckedIDs = []
         if let lastAttempt, Date().timeIntervalSince(lastAttempt) < 120 { return }
         refresh()
     }
@@ -192,11 +215,11 @@ final class CanvasStore {
         let startOfToday = calendar.startOfDay(for: now)
         let windowEnd = calendar.date(byAdding: .day, value: Self.cacheDays, to: startOfToday) ?? now
 
-        upcoming = items
-            .filter { $0.dueDate >= startOfToday && $0.dueDate < windowEnd }
+        assignments = items
+            .filter { $0.dueDate >= overdueStart && $0.dueDate < windowEnd }
             .sorted { $0.dueDate < $1.dueDate }
         // Forget check marks for things that are no longer in the window.
-        completedAssignmentIDs.formIntersection(upcoming.map(\.id))
+        completedAssignmentIDs.formIntersection(assignments.map(\.id))
 
         feedItemCount = items.count
         lastUpdated = now
@@ -211,7 +234,7 @@ final class CanvasStore {
         if trimmed != canvasURL {
             canvasURL = trimmed
             defaults.set(trimmed, forKey: Keys.canvasURL)
-            upcoming = []
+            assignments = []
             completedAssignmentIDs = []
             lastUpdated = nil
             feedItemCount = nil
@@ -227,6 +250,7 @@ final class CanvasStore {
             completedAssignmentIDs.remove(assignment.id)
         } else {
             completedAssignmentIDs.insert(assignment.id)
+            justCheckedIDs.insert(assignment.id)
         }
         scheduleSave()
     }
@@ -324,7 +348,7 @@ final class CanvasStore {
         var saved = SavedData()
         saved.notes = notes
         saved.completedAssignmentIDs = completedAssignmentIDs
-        saved.cachedAssignments = upcoming
+        saved.cachedAssignments = assignments
         saved.lastUpdated = lastUpdated
         persistence?.save(saved)
     }
@@ -349,7 +373,10 @@ extension CanvasStore {
         func at(_ hour: Int, _ minute: Int) -> Date {
             Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: today)!
         }
-        store.upcoming = [
+        store.assignments = [
+            Assignment(id: "event-assignment-0", title: "Discussion Post 5", course: "ENGL 131 C Au 26",
+                       dueDate: Calendar.current.date(byAdding: .day, value: -1, to: at(23, 59))!,
+                       isAllDay: false, url: URL(string: "https://canvas.uw.edu"), isCalendarEvent: false),
             Assignment(id: "event-assignment-1", title: "Reading Quiz 7", course: "INFO 200 A Au 26",
                        dueDate: at(10, 0), isAllDay: false, url: URL(string: "https://canvas.uw.edu"), isCalendarEvent: false),
             Assignment(id: "event-assignment-2", title: "Problem Set 6: Dynamic Programming", course: "CSE 373 B Au 26",

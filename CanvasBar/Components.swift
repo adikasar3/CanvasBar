@@ -83,13 +83,14 @@ extension View {
 
 struct SectionHeader<Trailing: View>: View {
     let title: String
+    var titleColor: Color = .secondary
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(titleColor)
             Spacer()
             trailing
                 .font(.subheadline)

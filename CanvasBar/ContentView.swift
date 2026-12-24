@@ -25,6 +25,7 @@ struct ContentView: View {
                         errorBanner(message)
                     }
                     if store.hasFeedURL {
+                        overdueSection
                         assignmentsSection
                         comingUpSection
                     } else {
@@ -105,6 +106,18 @@ struct ContentView: View {
                 emptyRow
             } else {
                 ForEach(items) { row(for: $0) }
+            }
+        }
+    }
+
+    /// Unchecked work from the last couple of days. Hidden when there isn't any.
+    @ViewBuilder
+    private var overdueSection: some View {
+        let items = store.overdue
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeader(title: "Overdue", titleColor: .red) { EmptyView() }
+                ForEach(items) { row(for: $0, showsDay: true) }
             }
         }
     }
