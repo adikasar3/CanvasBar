@@ -14,9 +14,12 @@ rm -rf "$DIST" "$STAGE"
 mkdir -p "$DIST" "$STAGE"
 
 echo "Building Release…"
+# Xcode normally adds a debugging entitlement. Turning that off also drops the
+# sandbox, so the full list comes from Release.entitlements instead.
 xcodebuild -project CanvasBar.xcodeproj -scheme CanvasBar -configuration Release \
     -destination "generic/platform=macOS" -derivedDataPath "$BUILD/dd" -quiet \
-    CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build  # leaves out the debugging entitlement
+    CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+    CODE_SIGN_ENTITLEMENTS=scripts/Release.entitlements build
 
 # Zip with ditto so the code signature and app bundle stay intact.
 ditto -c -k --keepParent "$APP" "$DIST/CanvasBar.zip"
